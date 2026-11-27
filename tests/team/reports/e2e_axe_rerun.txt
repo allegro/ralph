@@ -1,0 +1,12 @@
+============================= test session starts ==============================
+platform linux -- Python 3.10.22, pytest-9.2.0, pluggy-1.7.0 -- /home/computer_world/ralph/.venv/bin/python
+rootdir: /home/computer_world/ralph/tests/team/e2e
+configfile: pytest.ini
+plugins: playwright-0.10.0
+collecting ... collected 3 items
+
+tests/team/e2e/test_a11y_axe.py::test_axe_scan[chromium-licence_add] PASSED [ 33%]
+tests/team/e2e/test_a11y_axe.py::test_axe_scan[chromium-licence_assignments] PASSED [ 66%]
+tests/team/e2e/test_a11y_axe.py::test_axe_scan[chromium-asset_licence_tab] PASSED [100%]
+
+============================== 3 passed in 41.32s ==============================

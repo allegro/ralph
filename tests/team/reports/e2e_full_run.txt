@@ -1,0 +1,95 @@
+============================= test session starts ==============================
+platform linux -- Python 3.10.22, pytest-9.2.0, pluggy-1.7.0 -- /home/computer_world/ralph/.venv/bin/python
+rootdir: /home/computer_world/ralph/tests/team/e2e
+configfile: pytest.ini
+plugins: playwright-0.10.0
+collecting ... collected 36 items
+
+tests/team/e2e/test_a11y_axe.py::test_axe_scan[chromium-licence_add] FAILED [  2%]
+tests/team/e2e/test_a11y_axe.py::test_axe_scan[chromium-licence_assignments] FAILED [  5%]
+tests/team/e2e/test_a11y_axe.py::test_axe_scan[chromium-asset_licence_tab] FAILED [  8%]
+tests/team/e2e/test_access_matrix.py::test_s1_manager_can_open_add_licence[chromium] PASSED [ 11%]
+tests/team/e2e/test_access_matrix.py::test_s2_clerk_cannot_open_add_licence[chromium] PASSED [ 13%]
+tests/team/e2e/test_access_matrix.py::test_s3_clerk_sees_only_own_region_licences[chromium] PASSED [ 16%]
+tests/team/e2e/test_access_matrix.py::test_s4_clerk_cannot_open_other_region_licence[chromium] PASSED [ 19%]
+tests/team/e2e/test_access_matrix.py::test_s5_manager_can_open_release_transition[chromium] PASSED [ 22%]
+tests/team/e2e/test_access_matrix.py::test_s6_clerk_cannot_open_release_transition[chromium] PASSED [ 25%]
+tests/team/e2e/test_access_matrix.py::test_s7_anonymous_api_is_rejected[chromium] PASSED [ 27%]
+tests/team/e2e/test_access_matrix.py::test_s8_clerk_cannot_create_licence_via_api[chromium] PASSED [ 30%]
+tests/team/e2e/test_task_usability.py::test_t2_assign_rejected_value_then_correct_it[chromium] PASSED [ 33%]
+tests/team/e2e/test_uc1_register_licence.py::test_uc1_main_register_licence[chromium] PASSED [ 36%]
+tests/team/e2e/test_uc1_register_licence.py::test_uc1_a1_perpetual_licence_without_valid_thru[chromium] PASSED [ 38%]
+tests/team/e2e/test_uc1_register_licence.py::test_uc1_a2_register_for_another_region[chromium] PASSED [ 41%]
+tests/team/e2e/test_uc1_register_licence.py::test_uc1_e1_missing_number_bought_is_rejected[chromium] PASSED [ 44%]
+tests/team/e2e/test_uc1_register_licence.py::test_uc1_e2_duplicate_inventory_number_is_rejected[chromium] PASSED [ 47%]
+tests/team/e2e/test_uc1_register_licence.py::test_uc1_keyboard_reaches_every_required_field_in_order[chromium] PASSED [ 50%]
+tests/team/e2e/test_uc1_register_licence.py::test_uc1_keyboard_only_registration[chromium] PASSED [ 52%]
+tests/team/e2e/test_uc2_assign_licence.py::test_uc2_main_assign_one_seat_from_asset[chromium] PASSED [ 55%]
+tests/team/e2e/test_uc2_assign_licence.py::test_uc2_a1_assign_two_seats[chromium] PASSED [ 58%]
+tests/team/e2e/test_uc2_assign_licence.py::test_uc2_a2_assign_from_the_licence_side[chromium] PASSED [ 61%]
+tests/team/e2e/test_uc2_assign_licence.py::test_uc2_e1_asset_in_other_region_is_refused[chromium] PASSED [ 63%]
+tests/team/e2e/test_uc2_assign_licence.py::test_uc2_e2_not_enough_seats_is_refused[chromium] PASSED [ 66%]
+tests/team/e2e/test_uc3_uc4.py::test_uc3_main_release_new_asset_with_user_and_licence[chromium] PASSED [ 69%]
+tests/team/e2e/test_uc3_uc4.py::test_uc3_a1_release_from_free_state[chromium] PASSED [ 72%]
+tests/team/e2e/test_uc3_uc4.py::test_uc3_a2_release_without_licence[chromium] PASSED [ 75%]
+tests/team/e2e/test_uc3_uc4.py::test_uc3_e1_release_not_offered_in_disallowed_state[chromium-liquidated] PASSED [ 77%]
+tests/team/e2e/test_uc3_uc4.py::test_uc3_e1_release_not_offered_in_disallowed_state[chromium-in use] PASSED [ 80%]
+tests/team/e2e/test_uc3_uc4.py::test_uc3_e1b_user_is_required[chromium] PASSED [ 83%]
+tests/team/e2e/test_uc3_uc4.py::test_uc3_e2_full_licence_is_refused[chromium] XFAIL [ 86%]
+tests/team/e2e/test_uc3_uc4.py::test_uc4_main_return_frees_asset_and_seat[chromium] PASSED [ 88%]
+tests/team/e2e/test_uc3_uc4.py::test_uc4_a1_return_with_two_licences_releases_both[chromium] PASSED [ 91%]
+tests/team/e2e/test_uc3_uc4.py::test_uc4_a2_return_then_release_to_another_user[chromium] PASSED [ 94%]
+tests/team/e2e/test_uc3_uc4.py::test_uc4_e1_clerk_cannot_run_return[chromium] PASSED [ 97%]
+tests/team/e2e/test_uc3_uc4.py::test_uc4_e2_return_not_offered_when_already_free[chromium] PASSED [100%]
+
+=================================== FAILURES ===================================
+_____________________ test_axe_scan[chromium-licence_add] ______________________
+
+page = <Page url='about:blank'>
+ids = {'lic_pk': 1, 'lic_uk': 2, 'asset_new': 4, 'release': 1}
+screen = 'licence_add'
+
+    @pytest.mark.parametrize("screen", list(SCREENS))
+    def test_axe_scan(page, ids, screen):
+>       assert AXE_JS.exists(), "run: npm install --prefix tests/team/e2e axe-core"
+E       AssertionError: run: npm install --prefix tests/team/e2e axe-core
+E       assert False
+E        +  where False = exists()
+E        +    where exists = PosixPath('/home/computer_world/ralph/tests/team/e2e/node_modules/axe-core/axe.min.js').exists
+
+tests/team/e2e/test_a11y_axe.py:33: AssertionError
+_________________ test_axe_scan[chromium-licence_assignments] __________________
+
+page = <Page url='about:blank'>
+ids = {'lic_pk': 1, 'lic_uk': 2, 'asset_new': 4, 'release': 1}
+screen = 'licence_assignments'
+
+    @pytest.mark.parametrize("screen", list(SCREENS))
+    def test_axe_scan(page, ids, screen):
+>       assert AXE_JS.exists(), "run: npm install --prefix tests/team/e2e axe-core"
+E       AssertionError: run: npm install --prefix tests/team/e2e axe-core
+E       assert False
+E        +  where False = exists()
+E        +    where exists = PosixPath('/home/computer_world/ralph/tests/team/e2e/node_modules/axe-core/axe.min.js').exists
+
+tests/team/e2e/test_a11y_axe.py:33: AssertionError
+__________________ test_axe_scan[chromium-asset_licence_tab] ___________________
+
+page = <Page url='about:blank'>
+ids = {'lic_pk': 1, 'lic_uk': 2, 'asset_new': 4, 'release': 1}
+screen = 'asset_licence_tab'
+
+    @pytest.mark.parametrize("screen", list(SCREENS))
+    def test_axe_scan(page, ids, screen):
+>       assert AXE_JS.exists(), "run: npm install --prefix tests/team/e2e axe-core"
+E       AssertionError: run: npm install --prefix tests/team/e2e axe-core
+E       assert False
+E        +  where False = exists()
+E        +    where exists = PosixPath('/home/computer_world/ralph/tests/team/e2e/node_modules/axe-core/axe.min.js').exists
+
+tests/team/e2e/test_a11y_axe.py:33: AssertionError
+=========================== short test summary info ============================
+FAILED tests/team/e2e/test_a11y_axe.py::test_axe_scan[chromium-licence_add]
+FAILED tests/team/e2e/test_a11y_axe.py::test_axe_scan[chromium-licence_assignments]
+FAILED tests/team/e2e/test_a11y_axe.py::test_axe_scan[chromium-asset_licence_tab]
+============= 3 failed, 32 passed, 1 xfailed in 491.87s (0:08:11) ==============
