@@ -89,6 +89,7 @@ class DataCenterAssetViewSet(BaseObjectViewSetMixin, RalphAPIViewSet):
         "fibrechannelcard_set",
         "processor_set",
         "disk_set",
+        "clusters",
     ]
     filterset_fields = [
         "id",
@@ -98,6 +99,11 @@ class DataCenterAssetViewSet(BaseObjectViewSetMixin, RalphAPIViewSet):
         "service_env__environment__name",
         "firmware_version",
         "bios_version",
+        "model",
+        "model__category",
+        "model__category__rght",
+        "model__category__lft",
+        "model__category__tree_id",
     ]
     additional_filter_class = DataCenterAssetFilterSet
     exclude_filter_fields = ["configuration_path"]
@@ -155,6 +161,7 @@ class DatabaseViewSet(RalphAPIViewSet):
         "content_type",
         "service_env__service",
         "service_env__environment",
+        "clusters",
     )
 
 
