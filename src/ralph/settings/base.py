@@ -468,6 +468,10 @@ RALPH_INTERNAL_SERVICES = {
         "queue_name": "ralph_switchports",
         "method": "ralph.switchports.sync.tasks.run_rack_refresh",
     },
+    "SWITCHPORTS_REPORT": {
+        "queue_name": "ralph_switchports",
+        "method": "ralph.switchports.sync.tasks.fetch_all_ports_and_make_report",
+    },
 }
 
 # Switchport netmaker refresh tuning. MAX_PARALLEL bounds simultaneous backend

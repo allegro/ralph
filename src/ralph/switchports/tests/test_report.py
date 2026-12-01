@@ -1,10 +1,13 @@
 from urllib.parse import urlencode
 
+import tablib
 from django.db import connection
-from django.test import TestCase
+from django.test import RequestFactory, TestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from import_export.formats import base_formats
 
+from ralph.admin.sites import ralph_site
 from ralph.admin.tests.admin_testcase import RalphAdminTestCase
 from ralph.data_center.tests.factories import (
     DataCenterAssetFactory,
@@ -251,6 +254,62 @@ class SwitchportReportAdminTest(RalphAdminTestCase):
             response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
         return queries
+
+    def _export(self, params: dict | None = None) -> tablib.Dataset:
+        url = reverse("admin:switchports_diffentry_export")
+        if params:
+            url += f"?{urlencode(params)}"
+        model_admin = ralph_site._registry[DiffEntry]
+        request = RequestFactory().get("/")
+        request.user = self.user
+        formats = model_admin.get_export_formats()
+        form = model_admin.get_export_form_class()(
+            formats, model_admin.get_export_resource_classes(request)
+        )
+        data = {"format": str(list(formats).index(base_formats.CSV))}
+        data.update(
+            {name: "on" for name, f in form.fields.items() if getattr(f, "is_selectable_field", 0)}
+        )
+        response = self.client.post(url, data)
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response["Content-Disposition"].startswith("attachment"))
+        return tablib.Dataset().load(response.content.decode("utf-8"), format="csv")
+
+    def test_export_all_link(self):
+        response = self.client.get(self.admin_url())
+        export_url = reverse("admin:switchports_diffentry_export")
+        self.assertContains(response, "Export all")
+        self.assertContains(response, f'href="{export_url}?status=all&amp;stamp=all"')
+
+    def test_export_all_contains_every_entry_with_ack(self):
+        pending = DiffEntryFactory(
+            switch=self.switch, status=SwitchportDiffStatus.SAME_ASSET.value
+        )
+        acked = DiffEntryFactory(switch=self.switch, status=SwitchportDiffStatus.RALPH_EMPTY.value)
+        stamp = DiffStampFactory(entry=acked, actor=self.user)
+
+        dataset = self._export({"status": "all", "stamp": "all"})
+
+        self.assertIn("ack_by", dataset.headers)
+        self.assertIn("ack_at", dataset.headers)
+        rows = {int(row["id"]): row for row in dataset.dict}
+        self.assertCountEqual(rows, [pending.id, acked.id])
+        self.assertEqual(rows[acked.id]["ack_by"], self.user.username)
+        self.assertEqual(rows[acked.id]["ack_at"], str(stamp.created))
+        self.assertEqual(rows[pending.id]["ack_by"], "")
+        self.assertEqual(rows[pending.id]["ack_at"], "")
+
+    def test_default_export_respects_default_filters(self):
+        DiffEntryFactory(switch=self.switch, status=SwitchportDiffStatus.SAME_ASSET.value)
+        acked = DiffEntryFactory(switch=self.switch, status=SwitchportDiffStatus.RALPH_EMPTY.value)
+        DiffStampFactory(entry=acked, actor=self.user)
+        pending_mismatch = DiffEntryFactory(
+            switch=self.switch, status=SwitchportDiffStatus.RALPH_EMPTY.value
+        )
+
+        dataset = self._export()
+
+        self.assertEqual([int(row["id"]) for row in dataset.dict], [pending_mismatch.id])
 
     def test_changelist_query_count_does_not_depend_on_number_of_entries(self):
         url = self.admin_url(params={"status": "all", "stamp": "all"})

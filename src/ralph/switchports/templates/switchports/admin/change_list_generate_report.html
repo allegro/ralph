@@ -1,0 +1,24 @@
+{% extends "admin/import_export/change_list_import_export.html" %}
+{% load i18n %}
+
+{% block object-tools-items %}
+  {% if generate_report_url %}
+    <li>
+      <a href="#" class="generate-switchport-report-link"
+         onclick="document.getElementById('generate-switchport-report-form').submit(); return false;">
+        <i class="fa fa-refresh" aria-hidden="true"></i> {% trans "Fetch all ports and make report" %}
+      </a>
+    </li>
+  {% endif %}
+  {{ block.super }}
+{% endblock %}
+
+{% block content %}
+  {{ block.super }}
+  {% if generate_report_url %}
+    {# kept outside #changelist-form, forms can't be nested #}
+    <form id="generate-switchport-report-form" method="post" action="{{ generate_report_url }}" class="hide">
+      {% csrf_token %}
+    </form>
+  {% endif %}
+{% endblock %}

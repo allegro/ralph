@@ -18,6 +18,12 @@ DEFAULT_MAX_PARALLEL = 4
 DEFAULT_LOCK_TIMEOUT = 300
 DEFAULT_LOCK_BLOCKING_TIMEOUT = 120
 
+# Full switchport report (all netmaker switches): only one run at a time.
+REPORT_LOCK_NAME = "switchport-report"
+DEFAULT_REPORT_LOCK_TIMEOUT = 1800
+REPORT_SERVICE_NAME = "SWITCHPORTS_REPORT"
+GENERATE_REPORT_PERMISSION = "switchports.generate_switchport_report"
+
 
 def grid_port_field(asset_id: int, switch_config_id: int) -> str:
     """POST field name holding the switch port for one grid cell."""

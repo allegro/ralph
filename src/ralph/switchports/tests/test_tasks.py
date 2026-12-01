@@ -5,12 +5,14 @@ from django.test import TestCase
 from ralph.data_center.tests.factories import DataCenterAssetFactory, RackFactory
 from ralph.switchports.models import (
     BackendValidationResult,
+    DiffEntry,
     RackConfiguration,
     RackSwitchConfiguration,
     RefreshJobStatus,
     SwitchportRefreshJob,
 )
-from ralph.switchports.sync.tasks import run_rack_refresh
+from ralph.switchports.models.validation import SwitchportDiffStatus
+from ralph.switchports.sync.tasks import fetch_all_ports_and_make_report, run_rack_refresh
 from ralph.switchports.tests.helpers import make_interface, make_switch_dto
 
 
@@ -89,3 +91,49 @@ class RunRackRefreshTaskTestCase(TestCase):
         job.refresh_from_db()
         self.assertEqual(job.status, RefreshJobStatus.ERROR)
         self.assertEqual(len(job.summary["errors"]), 2)
+
+
+class FetchAllPortsAndMakeReportTestCase(TestCase):
+    def setUp(self):
+        self.rack = RackFactory(name="TestRack-Report")
+        self.switch = DataCenterAssetFactory(hostname="report.sw.local")
+        self.rack_config, _ = RackConfiguration.objects.get_or_create(rack=self.rack)
+        RackSwitchConfiguration.objects.create(
+            rack_configuration=self.rack_config, switch=self.switch, label="eth1"
+        )
+
+    @patch("ralph.switchports.sync.tasks.django_rq.get_connection")
+    @patch("ralph.switchports.sync.tasks.NetmakerSwitchportBackend")
+    def test_fetches_ports_without_backend_refresh_and_builds_report(self, MockBackend, mock_conn):
+        mock_conn.return_value = _FakeRedis()
+        backend = MockBackend.return_value
+        backend.get_switches.return_value = ["report.sw.local", "unknown.sw.local"]
+        backend.get_switchports.return_value = make_switch_dto(
+            1, [make_interface("0/0/1")], hostname="report.sw.local"
+        )
+
+        with self.settings(SWITCHPORT_REFRESH_MAX_PARALLEL=1):
+            summary = fetch_all_ports_and_make_report()
+
+        self.assertEqual(summary["status"], "success")
+        self.assertEqual(summary["refreshed_switches"], 1)
+        self.assertEqual(summary["netmaker_switches"], 2)
+        self.assertEqual(summary["not_in_ralph"], 1)
+        backend.refresh_switch.assert_not_called()
+        self.assertTrue(
+            DiffEntry.objects.filter(
+                switch=self.switch,
+                label="0/0/1",
+                status=SwitchportDiffStatus.NETMAKER_EMPTY,
+            ).exists()
+        )
+
+    @patch("ralph.switchports.sync.tasks.django_rq.get_connection")
+    @patch("ralph.switchports.sync.tasks.NetmakerSwitchportBackend")
+    def test_skips_when_already_running(self, MockBackend, mock_conn):
+        mock_conn.return_value.lock.return_value.acquire.return_value = False
+
+        summary = fetch_all_ports_and_make_report()
+
+        self.assertEqual(summary, {"status": "locked"})
+        MockBackend.return_value.get_switches.assert_not_called()

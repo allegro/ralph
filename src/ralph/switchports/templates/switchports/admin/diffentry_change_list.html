@@ -1,0 +1,13 @@
+{% extends "switchports/admin/change_list_generate_report.html" %}
+{% load i18n admin_urls %}
+
+{% block object-tools-items %}
+  {{ block.super }}
+  {% if has_export_permission %}
+    <li>
+      <a href="{% url cl.opts|admin_urlname:'export' %}?status=all&amp;stamp=all" class="export_all_link">
+        <i class="fa fa-download" aria-hidden="true"></i> {% trans "Export all" %}
+      </a>
+    </li>
+  {% endif %}
+{% endblock %}

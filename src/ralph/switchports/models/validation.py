@@ -193,6 +193,9 @@ class DiffEntry(AdminAbsoluteUrlMixin, TimeStampMixin):
         unique_together = ("switch", "label")
         verbose_name = _("Switchport diff")
         verbose_name_plural = _("Switchport diff entries")
+        permissions = [
+            ("generate_switchport_report", _("Can generate switchport report")),
+        ]
 
 
 class DiffStamp(AdminAbsoluteUrlMixin, TimeStampMixin):
