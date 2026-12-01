@@ -116,6 +116,6 @@ def is_validated(vr: BackendValidationResult) -> bool:
 
     This can lead to some false positives"""
     return RackConfiguration.objects.filter(
-        switches__switch=vr.switch,
+        Q(switches__switch=vr.switch) | Q(switches__overrides__switch=vr.switch),
         switches__backend_validation=True,
     ).exists()
