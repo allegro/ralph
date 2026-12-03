@@ -51,9 +51,9 @@ class ExternalService(object):
             time.sleep(0.1)
         return job.return_value()
 
-    def run_async(self, **kwargs):
-        job = self.queue.enqueue(self.method, kwargs=kwargs)
-        return job
+    def run_async(self, **kwargs) -> job.Job:
+        job_ = self.queue.enqueue(self.method, kwargs=kwargs)
+        return job_
 
 
 class InternalService(ExternalService):

@@ -33,6 +33,17 @@ class SwitchPortOwnerTestCase(TestCase):
             self.server_a,
         )
 
+    def test_foreign_asset_in_multi_member_connection_is_owner(self):
+        switch_port = self._connect("0/0/30", self.server_b)
+        ConnectionMember.objects.create(
+            connection=switch_port.connectionmember.connection,
+            port=Port.objects.create(label="eth1", data_center_asset=self.server_a),
+        )
+        self.assertEqual(
+            switch_port_owner(self.switch, "0/0/30", self.server_b),
+            self.server_a,
+        )
+
     def test_port_owned_by_this_asset_is_not_a_conflict(self):
         self._connect("0/0/30", self.server_a)
         self.assertIsNone(switch_port_owner(self.switch, "0/0/30", self.server_a))

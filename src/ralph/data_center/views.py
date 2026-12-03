@@ -1,12 +1,11 @@
 import re
 
 from django.contrib.contenttypes.models import ContentType
-from django.db.models import Prefetch
 
 from ralph.admin.views.extra import RalphDetailView
 from ralph.data_center.models import DataCenterAsset
 from ralph.switchports.constants import SWITCH_SENTINEL_LABEL
-from ralph.switchports.models import BackendValidationResult, ConnectionMember, Port
+from ralph.switchports.models import BackendValidationResult, Port
 from ralph.switchports.presentation import build_validation_context
 from ralph.virtual.models import VirtualServer
 
@@ -107,35 +106,16 @@ class PortsView(RalphDetailView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
 
-        ports = (
-            Port.objects.filter(data_center_asset=self.object)
-            .select_related("connectionmember__connection")
-            .prefetch_related(
-                Prefetch(
-                    "connectionmember__connection__members",
-                    queryset=ConnectionMember.objects.select_related("port__data_center_asset"),
-                )
-            )
-        )
-
+        ports = Port.objects.filter(data_center_asset=self.object).with_peers()
         ports = sorted(ports, key=_natural_port_sort_key)
 
         # Resolve remote side for every port up-front.
         remote_by_port = {}
         remote_asset_ids = set()
         for port in ports:
-            connection_member = getattr(port, "connectionmember", None)
-            if not connection_member:
-                continue
-            for member in connection_member.connection.members.all():
-                if member.port_id != port.id:
-                    remote_by_port[port.id] = (
-                        member.port,
-                        member.port.data_center_asset,
-                    )
-                    if member.port.data_center_asset_id:
-                        remote_asset_ids.add(member.port.data_center_asset_id)
-                    break
+            if remote_port := port.peer():
+                remote_by_port[port.id] = (remote_port, remote_port.data_center_asset)
+                remote_asset_ids.add(remote_port.data_center_asset_id)
 
         self_switch_map = self._self_switch_validation_map()
         remote_switch_map = self._remote_switch_validation_map(remote_asset_ids)

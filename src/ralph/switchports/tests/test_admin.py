@@ -10,7 +10,7 @@ from ralph.accounts.tests.factories import UserFactory
 from ralph.admin.tests.admin_testcase import RalphAdminTestCase
 from ralph.switchports.tests.factories import ConnectionFactory, PortFactory
 
-ENQUEUE = "ralph.switchports.admin.enqueue_fetch_all_ports_and_make_report"
+ENQUEUE = "ralph.switchports.report.service.enqueue_fetch_all_ports_and_make_report"
 
 
 class GenerateSwitchportReportAdminTest(TestCase):

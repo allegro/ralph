@@ -24,13 +24,15 @@ from ralph.switchports.models.validation import (
     SwitchportDiffStatus,
     BackendValidationResult,
 )
-from ralph.switchports.report.diff_detection import compare, compare_all
+from ralph.switchports.report.diff_detection import RalphSnapshot, compare, compare_all
 from ralph.switchports.tests.factories import (
     BackendValidationResultFactory,
+    ConnectionFactory,
     DiffEntryFactory,
     DiffStampFactory,
     PortFactory,
     RackSwitchConfigurationFactory,
+    RackSwitchConfigurationOverrideFactory,
 )
 
 
@@ -119,6 +121,65 @@ class DiffDetectionTest(TestCase):
         self.assertEqual(result.status, SwitchportDiffStatus.ASSET_MISMATCH.value)
         self.assertEqual(result.ralph_asset, self.other_server)
         self.assertEqual(result.netmaker_asset, self.server)
+
+    def test_compare_returns_ralph_empty_when_switch_port_has_many_peers(self):
+        switch_port = PortFactory(label=self.PORT_LABEL, data_center_asset=self.switch)
+        ConnectionFactory(
+            post_members=[
+                switch_port,
+                PortFactory(data_center_asset=self.server),
+                PortFactory(data_center_asset=self.other_server),
+            ]
+        )
+
+        result = compare(self.validation_result())
+
+        self.assertEqual(result.status, SwitchportDiffStatus.RALPH_EMPTY.value)
+
+    def test_compare_treats_override_switch_as_validated(self):
+        override_switch = DataCenterAssetFullFactory(rack=self.rack)
+        RackSwitchConfigurationOverrideFactory(
+            rack_switch_configuration=self.switch_configuration,
+            data_center_asset=self.server,
+            switch=override_switch,
+        )
+
+        result = compare(self.validation_result(switch=override_switch))
+
+        self.assertEqual(result.status, SwitchportDiffStatus.PORT_MISSING.value)
+
+    def _add_connected_results(self, count: int, start: int):
+        for i in range(start, start + count):
+            label = f"1/0/{i}"
+            self.validation_result(port_label=label)
+            switch_port = PortFactory(label=label, data_center_asset=self.switch)
+            connect(switch_port, PortFactory(data_center_asset=self.server))
+
+    def _load_snapshot(self):
+        results = list(BackendValidationResult.objects.select_related("switch", "remote_asset"))
+        with CaptureQueriesContext(connection) as queries:
+            snapshot = RalphSnapshot.load(results)
+        return results, snapshot, len(queries)
+
+    def test_snapshot_query_count_does_not_depend_on_number_of_results(self):
+        self._add_connected_results(2, start=0)
+        _, _, baseline = self._load_snapshot()
+        self._add_connected_results(4, start=2)
+        _, _, more = self._load_snapshot()
+
+        self.assertEqual(baseline, more)
+
+    def test_compare_with_snapshot_makes_no_queries(self):
+        self._add_connected_results(3, start=0)
+        results, snapshot, _ = self._load_snapshot()
+
+        with CaptureQueriesContext(connection) as queries:
+            entries = [compare(vr, snapshot) for vr in results]
+
+        self.assertEqual(len(queries), 0, [q["sql"] for q in queries.captured_queries])
+        self.assertEqual(
+            {e.status for e in entries}, {SwitchportDiffStatus.SAME_ASSET.value}
+        )
 
     def test_compare_all_creates_entries_and_deletes_unmatched_entries(self):
         validation_result = self.validation_result()

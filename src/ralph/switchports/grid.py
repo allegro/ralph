@@ -60,42 +60,26 @@ def build_connection_map(assets, switch_configs) -> dict:
     if not asset_ids or not label_to_sc:
         return {}
 
-    asset_ports = (
-        Port.objects.filter(
-            data_center_asset_id__in=asset_ids,
-            label__in=list(label_to_sc.keys()),
-        )
-        .select_related(
-            "connectionmember__connection",
-        )
-        .prefetch_related(
-            "connectionmember__connection__members__port__data_center_asset",
-        )
-    )
+    asset_ports = Port.objects.filter(
+        data_center_asset_id__in=asset_ids,
+        label__in=list(label_to_sc.keys()),
+    ).with_peers()
 
     connection_map = {}
     for port in asset_ports:
         sc = label_to_sc.get(port.label)
         if sc is None:
             continue
-        conn_member = getattr(port, "connectionmember", None)
-        if not conn_member:
+        remote_port = port.peer()
+        # Only treat the remote as a switch cell if it is not the local
+        # asset itself (heuristic: it is a switch if it differs).
+        if remote_port is None or remote_port.data_center_asset_id == port.data_center_asset_id:
             continue
-        connection = conn_member.connection
-        for member in connection.members.all():
-            if member.port_id == port.id:
-                continue
-            remote_port = member.port
-            remote_asset = remote_port.data_center_asset
-            # Only treat the remote as a switch cell if it is not the local
-            # asset itself (heuristic: it is a switch if it differs).
-            if remote_asset.id == port.data_center_asset_id:
-                continue
-            connection_map[(port.data_center_asset_id, sc.id)] = {
-                "switch_port_label": remote_port.label,
-                "asset_port_label": port.label,
-                "actual_switch_id": remote_asset.id,
-            }
+        connection_map[(port.data_center_asset_id, sc.id)] = {
+            "switch_port_label": remote_port.label,
+            "asset_port_label": port.label,
+            "actual_switch_id": remote_port.data_center_asset_id,
+        }
     return connection_map
 
 

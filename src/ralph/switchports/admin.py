@@ -1,8 +1,4 @@
-import logging
-
 from django.contrib import messages
-from django.core.exceptions import PermissionDenied
-from django.db.models import Prefetch
 from django.http import HttpResponseNotAllowed, HttpResponseRedirect
 from django.urls import re_path, reverse
 from django.utils.encoding import smart_str
@@ -12,10 +8,8 @@ from django.utils.translation import gettext_lazy as _
 from ralph.admin.decorators import register
 from ralph.helpers import get_model_view_url_name
 from . import connections
-from .constants import GENERATE_REPORT_PERMISSION
-from .sync.tasks import enqueue_fetch_all_ports_and_make_report
+from .report import service as report_service
 from .models import (
-    ConnectionMember,
     Port,
     RackSwitchConfigurationOverride,
     SwitchportRefreshJob,
@@ -26,8 +20,6 @@ from ..admin.filters import ChoicesListFilter
 from ..admin.helpers import generate_html_link
 from ..admin.mixins import RalphAdmin
 from ..data_center.models import DataCenterAsset
-
-logger = logging.getLogger(__name__)
 
 
 class GenerateSwitchportReportAdminMixin:
@@ -43,36 +35,31 @@ class GenerateSwitchportReportAdminMixin:
     def _generate_report_url_name(self, with_namespace=True):
         return get_model_view_url_name(self.model, "generate_switchport_report", with_namespace)
 
-    def has_generate_report_permission(self, request):
-        return request.user.has_perm(GENERATE_REPORT_PERMISSION)
-
     def get_urls(self):
-        return super().get_urls() + [
+        # must precede the default urls: admin's catch-all "<path:object_id>/"
+        # would otherwise match "generate-report/" as an object id
+        return [
             re_path(
                 r"^generate-report/$",
                 self.admin_site.admin_view(self.generate_report_view),
                 name=self._generate_report_url_name(with_namespace=False),
             ),
-        ]
+        ] + super().get_urls()
 
     def changelist_view(self, request, extra_context=None):
         extra_context = extra_context or {}
-        if self.has_generate_report_permission(request):
+        if report_service.can_generate_report(request.user):
             extra_context["generate_report_url"] = reverse(self._generate_report_url_name())
         return super().changelist_view(request, extra_context)
 
     def generate_report_view(self, request):
-        if not self.has_generate_report_permission(request):
-            raise PermissionDenied
         if request.method != "POST":
             return HttpResponseNotAllowed(["POST"])
         try:
-            job = enqueue_fetch_all_ports_and_make_report()
-        except Exception:
-            logger.exception("Failed to enqueue switchport report")
+            report_service.request_report_generation(request.user)
+        except report_service.ReportGenerationFailed:
             self.message_user(request, _("Failed to start switchport report."), messages.ERROR)
         else:
-            logger.info("Switchport report enqueued by %s (job %s)", request.user, job.id)
             self.message_user(
                 request,
                 _(
@@ -130,25 +117,10 @@ class PortAdmin(GenerateSwitchportReportAdminMixin, RalphAdmin):
     actions = ("connect",)
 
     def get_queryset(self, request):
-        return (
-            super()
-            .get_queryset(request)
-            .select_related("data_center_asset", "connectionmember__connection")
-            .prefetch_related(
-                Prefetch(
-                    "connectionmember__connection__members",
-                    queryset=ConnectionMember.objects.select_related("port__data_center_asset"),
-                )
-            )
-        )
+        return super().get_queryset(request).select_related("data_center_asset").with_peers()
 
     def connected_to(self, obj):
-        connection = getattr(obj, "connectionmember", None)
-        if connection:
-            # filter in Python to reuse the prefetched members
-            other_ports = [m for m in connection.connection.members.all() if m.port_id != obj.pk]
-            return ", ".join(str(p.port) for p in other_ports)
-        return "-"
+        return ", ".join(str(peer) for peer in obj.peers()) or "-"
 
     def connect(self, request, queryset):
         if queryset.count() != 2:

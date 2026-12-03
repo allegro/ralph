@@ -1,5 +1,3 @@
-import logging
-
 from django.urls import re_path
 from rest_framework import status
 from rest_framework.fields import SerializerMethodField
@@ -8,11 +6,8 @@ from rest_framework.views import APIView
 
 from ralph.api import RalphAPISerializer, RalphAPIViewSet, router
 from ralph.lib.permissions.api import IsAuthenticated
-from ralph.switchports.constants import GENERATE_REPORT_PERMISSION
 from ralph.switchports.models import Port, Connection
-from ralph.switchports.sync.tasks import enqueue_fetch_all_ports_and_make_report
-
-logger = logging.getLogger(__name__)
+from ralph.switchports.report import service as report_service
 
 
 class PortSerializer(RalphAPISerializer):
@@ -51,29 +46,22 @@ class ConnectionViewSet(RalphAPIViewSet):
     extended_filter_fields = {"hostname": ["members__port__data_center_asset__hostname"]}
 
 
-class CanGenerateSwitchportReport(IsAuthenticated):
-    def has_permission(self, request, view):
-        return super().has_permission(request, view) and request.user.has_perm(
-            GENERATE_REPORT_PERMISSION
-        )
-
-
 class GenerateSwitchportReportView(APIView):
     """Enqueue fetching all switch ports from netmaker and rebuilding the report."""
 
-    permission_classes = [CanGenerateSwitchportReport]
+    # the report permission itself is enforced by the report service
+    # (ReportGenerationNotAllowed is a PermissionDenied, DRF turns it into 403)
+    permission_classes = [IsAuthenticated]
 
     def post(self, request, *args, **kwargs):
         try:
-            job = enqueue_fetch_all_ports_and_make_report()
-        except Exception:
-            logger.exception("Failed to enqueue switchport report")
+            job_id = report_service.request_report_generation(request.user)
+        except report_service.ReportGenerationFailed:
             return Response(
                 {"detail": "Failed to start switchport report."},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
-        logger.info("Switchport report enqueued by %s (job %s)", request.user, job.id)
-        return Response({"job_id": job.id}, status=status.HTTP_202_ACCEPTED)
+        return Response({"job_id": job_id}, status=status.HTTP_202_ACCEPTED)
 
 
 router.register(r"ports", PortViewSet)

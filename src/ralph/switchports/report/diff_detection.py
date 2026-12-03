@@ -1,15 +1,49 @@
 import logging
+from collections.abc import Iterable
+from dataclasses import dataclass
 from functools import partial
 
 from django.db.models import Q
 
-from ralph.switchports.connections.core import connected_to
-from ralph.switchports.models import BackendValidationResult, Port, RackConfiguration
+from ralph.switchports.models import (
+    BackendValidationResult,
+    Port,
+    RackSwitchConfiguration,
+    RackSwitchConfigurationOverride,
+)
 from ralph.switchports.models.validation import SwitchportDiffStatus, DiffEntry
 
 
-def compare(vr: BackendValidationResult) -> DiffEntry:
+@dataclass(frozen=True)
+class RalphSnapshot:
+    """Ralph-side data needed to compare validation results, loaded in bulk.
+
+    A fixed number of queries no matter how many results are compared.
+    """
+
+    validated_switch_ids: frozenset[int]
+    switch_ports: dict[tuple[int, str], Port]
+
+    @classmethod
+    def load(cls, results: Iterable[BackendValidationResult]) -> "RalphSnapshot":
+        switch_ids = {vr.switch_id for vr in results}
+        ports = Port.objects.filter(data_center_asset_id__in=switch_ids).with_peers()
+        return cls(
+            validated_switch_ids=frozenset(_validated_switch_ids(switch_ids)),
+            switch_ports={(p.data_center_asset_id, p.label): p for p in ports},
+        )
+
+    def is_validated(self, vr: BackendValidationResult) -> bool:
+        return vr.switch_id in self.validated_switch_ids
+
+    def switch_port(self, vr: BackendValidationResult) -> Port | None:
+        return self.switch_ports.get((vr.switch_id, vr.port_label))
+
+
+def compare(vr: BackendValidationResult, snapshot: RalphSnapshot | None = None) -> DiffEntry:
     """Check BackendValidationResult and return a new DiffEntry"""
+    if snapshot is None:
+        snapshot = RalphSnapshot.load([vr])
     new_entry = partial(
         DiffEntry,
         switch=vr.switch,
@@ -17,10 +51,10 @@ def compare(vr: BackendValidationResult) -> DiffEntry:
         ralph_asset=None,
         netmaker_asset=None,
     )
-    if not is_validated(vr):
+    if not snapshot.is_validated(vr):
         return new_entry(status=SwitchportDiffStatus.NOT_VALIDATED.value)
 
-    port = Port.objects.filter(data_center_asset=vr.switch, label=vr.port_label).first()
+    port = snapshot.switch_port(vr)
     if not port:
         return new_entry(status=SwitchportDiffStatus.PORT_MISSING.value)
 
@@ -28,7 +62,7 @@ def compare(vr: BackendValidationResult) -> DiffEntry:
     if not asset:
         return new_entry(status=SwitchportDiffStatus.NETMAKER_EMPTY.value)
 
-    server_port = connected_to(port)
+    server_port = port.peer()
     if not server_port or not (ralph_server := server_port.data_center_asset):
         return new_entry(
             status=SwitchportDiffStatus.RALPH_EMPTY.value,
@@ -64,10 +98,9 @@ def compare_all():
         spra != vrra - ASSET_MISMATCH
         spra == vrra – SAME_ASSET
     """
-    entries: list[DiffEntry] = [
-        compare(vr)
-        for vr in BackendValidationResult.objects.select_related("switch", "remote_asset").all()
-    ]
+    results = list(BackendValidationResult.objects.select_related("switch", "remote_asset"))
+    snapshot = RalphSnapshot.load(results)
+    entries: list[DiffEntry] = [compare(vr, snapshot) for vr in results]
     if not entries:
         logging.error("No validation results – exiting to prevent data corruption")
         return
@@ -111,11 +144,14 @@ def _should_create_new(entry: DiffEntry, existing_entry: DiffEntry | None) -> bo
     )
 
 
-def is_validated(vr: BackendValidationResult) -> bool:
-    """Record is validated if related switch is validated for at least 1 rack
+def _validated_switch_ids(switch_ids: set[int]) -> set[int]:
+    """Switches validated for at least 1 rack, as a column default or an override
 
     This can lead to some false positives"""
-    return RackConfiguration.objects.filter(
-        Q(switches__switch=vr.switch) | Q(switches__overrides__switch=vr.switch),
-        switches__backend_validation=True,
-    ).exists()
+    column_switches = RackSwitchConfiguration.objects.filter(
+        backend_validation=True, switch_id__in=switch_ids
+    ).values_list("switch_id", flat=True)
+    override_switches = RackSwitchConfigurationOverride.objects.filter(
+        rack_switch_configuration__backend_validation=True, switch_id__in=switch_ids
+    ).values_list("switch_id", flat=True)
+    return set(column_switches) | set(override_switches)

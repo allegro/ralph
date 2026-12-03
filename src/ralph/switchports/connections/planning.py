@@ -21,15 +21,15 @@ def switch_port_owner(
     ``None`` when the switch port does not exist, is unconnected, or is only
     connected to ``this_asset``.
     """
-    try:
-        switch_port = Port.objects.get(label=port_label, data_center_asset=target_switch)
-    except Port.DoesNotExist:
+    switch_port = (
+        Port.objects.with_peers()
+        .filter(label=port_label, data_center_asset=target_switch)
+        .first()
+    )
+    if switch_port is None:
         return None
-    member = getattr(switch_port, "connectionmember", None)
-    if member is None:
-        return None
-    for peer in member.connection.members.select_related("port__data_center_asset"):
-        owner = peer.port.data_center_asset
-        if owner.id not in (this_asset.id, target_switch.id):
-            return owner
+    # all peers, not just peer(): any foreign asset on the port is a conflict
+    for peer in switch_port.peers():
+        if peer.data_center_asset_id not in (this_asset.id, target_switch.id):
+            return peer.data_center_asset
     return None

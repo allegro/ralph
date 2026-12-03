@@ -12,6 +12,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any
 
 import django_rq
+import rq.job
 from django.conf import settings
 from django.db import connections as db_connections
 from django.utils import timezone
@@ -178,7 +179,7 @@ def _summarize(entries) -> dict[str, Any]:
     }
 
 
-def enqueue_fetch_all_ports_and_make_report():
+def enqueue_fetch_all_ports_and_make_report() -> rq.job.Job:
     """Run ``fetch_all_ports_and_make_report`` in the background; return the RQ job."""
     return InternalService(REPORT_SERVICE_NAME).run_async()
 

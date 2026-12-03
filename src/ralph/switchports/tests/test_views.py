@@ -1,4 +1,6 @@
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from ralph.accounts.tests.factories import UserFactory
@@ -8,6 +10,7 @@ from ralph.data_center.tests.factories import (
     RackModuleFactory,
 )
 from ralph.switchports.models import RackConfiguration, RackSwitchConfiguration
+from ralph.switchports.tests.factories import ConnectionFactory, PortFactory
 
 
 class RackSwitchportGridViewTest(TestCase):
@@ -120,3 +123,46 @@ class RackSwitchportGridViewTest(TestCase):
             sum(row["is_highlighted"] for row in response.context["rows"]),
             2,
         )
+
+
+class DataCenterAssetPortsViewTest(TestCase):
+    def setUp(self):
+        self.client.force_login(UserFactory(is_staff=True, is_superuser=True))
+        self.asset = DataCenterAssetFactory()
+
+    def _get(self):
+        url = reverse("admin:data_center_datacenterasset_ports", args=[self.asset.pk])
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        return {entry["port"].label: entry for entry in response.context["ports_data"]}
+
+    def test_remote_side_of_ports(self):
+        connected = PortFactory(label="eth1", data_center_asset=self.asset)
+        remote = PortFactory(label="0/0/1")
+        ConnectionFactory(post_members=[connected, remote])
+        PortFactory(label="eth2", data_center_asset=self.asset)
+        ambiguous = PortFactory(label="eth3", data_center_asset=self.asset)
+        ConnectionFactory(post_members=[ambiguous, PortFactory(), PortFactory()])
+
+        entries = self._get()
+
+        self.assertEqual(entries["eth1"]["remote_port"], remote)
+        self.assertEqual(entries["eth1"]["remote_asset"], remote.data_center_asset)
+        self.assertIsNone(entries["eth2"]["remote_port"])
+        self.assertIsNone(entries["eth3"]["remote_port"])
+
+    def test_query_count_does_not_depend_on_number_of_ports(self):
+        def add_connected_ports(start, count):
+            for i in range(start, start + count):
+                local = PortFactory(label=f"eth{i}", data_center_asset=self.asset)
+                ConnectionFactory(post_members=[local, PortFactory()])
+
+        add_connected_ports(0, 2)
+        self._get()  # warm up per-process caches
+        with CaptureQueriesContext(connection) as baseline:
+            self._get()
+        add_connected_ports(2, 4)
+        with CaptureQueriesContext(connection) as more:
+            self._get()
+
+        self.assertEqual(len(baseline), len(more))
