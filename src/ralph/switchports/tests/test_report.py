@@ -179,9 +179,7 @@ class DiffDetectionTest(TestCase):
             entries = [compare(vr, snapshot) for vr in results]
 
         self.assertEqual(len(queries), 0, [q["sql"] for q in queries.captured_queries])
-        self.assertEqual(
-            {e.status for e in entries}, {SwitchportDiffStatus.SAME_ASSET.value}
-        )
+        self.assertEqual({e.status for e in entries}, {SwitchportDiffStatus.SAME_ASSET.value})
 
     def test_compare_all_creates_entries_and_deletes_unmatched_entries(self):
         validation_result = self.validation_result()

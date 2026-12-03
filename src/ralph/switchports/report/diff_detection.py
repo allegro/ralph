@@ -103,9 +103,9 @@ def compare_all(skip_switch_ids: Iterable[int] = ()):
     their existing DiffEntry (and DiffStamp) rows are left untouched.
     """
     skip_ids = set(skip_switch_ids)
-    qs = BackendValidationResult.objects.exclude(
-        port_label=SWITCH_SENTINEL_LABEL
-    ).select_related("switch", "remote_asset")
+    qs = BackendValidationResult.objects.exclude(port_label=SWITCH_SENTINEL_LABEL).select_related(
+        "switch", "remote_asset"
+    )
     if skip_ids:
         qs = qs.exclude(switch_id__in=skip_ids)
     results = list(qs)

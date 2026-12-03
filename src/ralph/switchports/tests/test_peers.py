@@ -55,7 +55,7 @@ class WithPeersQueryCountTest(TestCase):
             for port in Port.objects.with_peers():
                 peer = port.peer()
                 if peer is not None:
-                    peer.data_center_asset.hostname
+                    _ = peer.data_center_asset.hostname  # noqa
         return len(queries)
 
     def test_query_count_does_not_depend_on_number_of_ports(self):

@@ -22,9 +22,7 @@ def switch_port_owner(
     connected to ``this_asset``.
     """
     switch_port = (
-        Port.objects.with_peers()
-        .filter(label=port_label, data_center_asset=target_switch)
-        .first()
+        Port.objects.with_peers().filter(label=port_label, data_center_asset=target_switch).first()
     )
     if switch_port is None:
         return None

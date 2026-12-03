@@ -9,7 +9,6 @@ from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 
 
-from ralph.data_center.models import DataCenterAsset
 from ralph.switchports.netmaker.dto import SwitchDTO, RefreshStatus
 
 logger = logging.getLogger(__name__)

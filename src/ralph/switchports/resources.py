@@ -1,4 +1,4 @@
-from import_export import fields, resources
+from import_export import fields
 
 from ralph.data_importer.resources import RalphModelResource
 from ralph.switchports.models import DiffEntry

@@ -173,9 +173,7 @@ class FetchAllPortsAndMakeReportTestCase(TestCase):
         self.assertTrue(DiffEntry.objects.filter(pk=acked_entry.pk).exists())
         self.assertTrue(DiffStamp.objects.filter(pk=stamp.pk).exists())
         # healthy switch was refreshed and compared normally
-        self.assertTrue(
-            DiffEntry.objects.filter(switch=self.switch, label="0/0/1").exists()
-        )
+        self.assertTrue(DiffEntry.objects.filter(switch=self.switch, label="0/0/1").exists())
 
     @patch("ralph.switchports.sync.tasks.django_rq.get_connection")
     @patch("ralph.switchports.sync.tasks.NetmakerSwitchportBackend")

@@ -23,7 +23,6 @@ from ralph.switchports.constants import (
     DEFAULT_LOCK_BLOCKING_TIMEOUT,
     DEFAULT_LOCK_TIMEOUT,
     DEFAULT_MAX_PARALLEL,
-    DEFAULT_REPORT_LOCK_TIMEOUT,
     REFRESH_QUEUE_NAME,
     REPORT_LOCK_NAME,
     REPORT_SERVICE_NAME,
@@ -193,10 +192,7 @@ def fetch_all_ports_and_make_report():
     Returns a summary dict (kept as the RQ job result).
     """
     conn = django_rq.get_connection(REFRESH_QUEUE_NAME)
-    lock = conn.lock(
-        REPORT_LOCK_NAME,
-        timeout=settings.SWITCHPORT_REPORT_LOCK_TIMEOUT
-    )
+    lock = conn.lock(REPORT_LOCK_NAME, timeout=settings.SWITCHPORT_REPORT_LOCK_TIMEOUT)
     if not lock.acquire(blocking=False):
         logger.warning("Switchport report is already being generated, skipping")
         return {"status": "locked"}
