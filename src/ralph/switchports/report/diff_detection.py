@@ -99,11 +99,11 @@ def compare_all():
         spra == vrra – SAME_ASSET
     """
     results = list(BackendValidationResult.objects.select_related("switch", "remote_asset"))
-    snapshot = RalphSnapshot.load(results)
-    entries: list[DiffEntry] = [compare(vr, snapshot) for vr in results]
-    if not entries:
+    if not results:
         logging.error("No validation results – exiting to prevent data corruption")
         return
+    snapshot = RalphSnapshot.load(results)
+    entries: list[DiffEntry] = [compare(vr, snapshot) for vr in results]
     delete_all_unmatched(entries)
 
     for entry in entries:

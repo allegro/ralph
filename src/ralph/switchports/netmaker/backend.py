@@ -40,7 +40,7 @@ class StaticTokenMixin:
 
 
 class SwitchportSyncBackend:
-    def get_switchports(self, switch: DataCenterAsset) -> SwitchDTO:
+    def get_switchports(self, switch_hostname: str) -> SwitchDTO:
         raise NotImplementedError
 
     def refresh_status(self, job_id: JobId) -> RefreshStatus:

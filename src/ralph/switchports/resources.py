@@ -1,9 +1,10 @@
 from import_export import fields, resources
 
+from ralph.data_importer.resources import RalphModelResource
 from ralph.switchports.models import DiffEntry
 
 
-class DiffEntryResource(resources.ModelResource):
+class DiffEntryResource(RalphModelResource):
     ack_by = fields.Field(column_name="ack_by", readonly=True)
     ack_at = fields.Field(column_name="ack_at", readonly=True)
 

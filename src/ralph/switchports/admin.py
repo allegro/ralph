@@ -47,7 +47,7 @@ class GenerateSwitchportReportAdminMixin:
         ] + super().get_urls()
 
     def changelist_view(self, request, extra_context=None):
-        extra_context = extra_context or {}
+        extra_context = {**(extra_context or {})}
         if report_service.can_generate_report(request.user):
             extra_context["generate_report_url"] = reverse(self._generate_report_url_name())
         return super().changelist_view(request, extra_context)
