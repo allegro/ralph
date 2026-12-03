@@ -5,6 +5,7 @@ from functools import partial
 
 from django.db.models import Q
 
+from ralph.switchports.constants import SWITCH_SENTINEL_LABEL
 from ralph.switchports.models import (
     BackendValidationResult,
     Port,
@@ -83,7 +84,7 @@ def compare(vr: BackendValidationResult, snapshot: RalphSnapshot | None = None) 
         )
 
 
-def compare_all():
+def compare_all(skip_switch_ids: Iterable[int] = ()):
     """
     take all validation results and discard those with backend_validation=False as NOT_SYNCED
     the rest - VR
@@ -97,14 +98,23 @@ def compare_all():
     for each asset(spra) and asset(vrra) in SPRA ∩ VRRA:
         spra != vrra - ASSET_MISMATCH
         spra == vrra – SAME_ASSET
+
+    ``skip_switch_ids`` lists switches whose backend refresh failed in this run;
+    their existing DiffEntry (and DiffStamp) rows are left untouched.
     """
-    results = list(BackendValidationResult.objects.select_related("switch", "remote_asset"))
+    skip_ids = set(skip_switch_ids)
+    qs = BackendValidationResult.objects.exclude(
+        port_label=SWITCH_SENTINEL_LABEL
+    ).select_related("switch", "remote_asset")
+    if skip_ids:
+        qs = qs.exclude(switch_id__in=skip_ids)
+    results = list(qs)
     if not results:
         logging.error("No validation results – exiting to prevent data corruption")
         return
     snapshot = RalphSnapshot.load(results)
     entries: list[DiffEntry] = [compare(vr, snapshot) for vr in results]
-    delete_all_unmatched(entries)
+    delete_all_unmatched(entries, skip_switch_ids=skip_ids)
 
     for entry in entries:
         existing_entry: DiffEntry | None = DiffEntry.objects.filter(
@@ -113,11 +123,15 @@ def compare_all():
         overwrite_if_necessary(entry, existing_entry)
 
 
-def delete_all_unmatched(entries: list[DiffEntry]):
+def delete_all_unmatched(entries: list[DiffEntry], skip_switch_ids: Iterable[int] = ()):
     existing_entries_query = Q()
     for obj in entries:
         existing_entries_query |= Q(switch=obj.switch, label=obj.label)
-    deleted = DiffEntry.objects.exclude(existing_entries_query).delete()
+    qs = DiffEntry.objects.exclude(existing_entries_query)
+    skip_ids = set(skip_switch_ids)
+    if skip_ids:
+        qs = qs.exclude(switch_id__in=skip_ids)
+    deleted = qs.delete()
     logging.warning("Deleted %s not matched entries", deleted)
 
 

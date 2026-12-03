@@ -195,7 +195,7 @@ def fetch_all_ports_and_make_report():
     conn = django_rq.get_connection(REFRESH_QUEUE_NAME)
     lock = conn.lock(
         REPORT_LOCK_NAME,
-        timeout=getattr(settings, "SWITCHPORT_REPORT_LOCK_TIMEOUT", DEFAULT_REPORT_LOCK_TIMEOUT),
+        timeout=settings.SWITCHPORT_REPORT_LOCK_TIMEOUT
     )
     if not lock.acquire(blocking=False):
         logger.warning("Switchport report is already being generated, skipping")
@@ -207,7 +207,8 @@ def fetch_all_ports_and_make_report():
         summary = _summarize(_refresh_switches(switches, trigger_backend_refresh=False))
         summary["netmaker_switches"] = len(hostnames)
         summary["not_in_ralph"] = len(hostnames - {s.hostname for s in switches})
-        compare_all()
+        skip_switch_ids = {e["switch_id"] for e in summary["errors"]}
+        compare_all(skip_switch_ids=skip_switch_ids)
         summary["status"] = "error" if summary["errors"] else "success"
         logger.info(
             "Switchport report done: %s switches refreshed, %s errors",

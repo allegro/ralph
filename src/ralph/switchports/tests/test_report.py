@@ -7,6 +7,7 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from import_export.formats import base_formats
 
+from ralph.accounts.tests.factories import UserFactory
 from ralph.admin.sites import ralph_site
 from ralph.admin.tests.admin_testcase import RalphAdminTestCase
 from ralph.data_center.tests.factories import (
@@ -15,6 +16,7 @@ from ralph.data_center.tests.factories import (
     RackFactory,
 )
 from ralph.switchports.connections import connect
+from ralph.switchports.constants import SWITCH_SENTINEL_LABEL
 from ralph.switchports.models import (
     DiffEntry,
     ValidationStatus,
@@ -253,6 +255,40 @@ class DiffDetectionTest(TestCase):
         )
         self.assertEqual(entry.status, SwitchportDiffStatus.SAME_ASSET.value)
         self.assertEqual(entry.netmaker_asset, self.server)
+
+    def test_compare_all_ignores_switch_sentinel(self):
+        self.validation_result()
+        BackendValidationResultFactory(
+            switch=self.switch,
+            port_label=SWITCH_SENTINEL_LABEL,
+            status=ValidationStatus.SWITCH_NOT_FOUND.value,
+            remote_asset=None,
+        )
+
+        compare_all()
+
+        self.assertFalse(DiffEntry.objects.filter(label=SWITCH_SENTINEL_LABEL).exists())
+        self.assertTrue(
+            DiffEntry.objects.filter(switch=self.switch, label=self.PORT_LABEL).exists()
+        )
+
+    def test_compare_all_preserves_entries_and_stamps_for_skipped_switches(self):
+        skipped_switch = DataCenterAssetFullFactory(rack=self.rack)
+        kept_entry = DiffEntryFactory(
+            switch=skipped_switch,
+            label="0/0/1",
+            status=SwitchportDiffStatus.RALPH_EMPTY.value,
+        )
+        stamp = DiffStampFactory(entry=kept_entry, actor=UserFactory())
+        self.validation_result()
+
+        compare_all(skip_switch_ids=[skipped_switch.id])
+
+        self.assertTrue(DiffEntry.objects.filter(pk=kept_entry.pk).exists())
+        self.assertTrue(kept_entry.stamp.pk == stamp.pk)
+        self.assertTrue(
+            DiffEntry.objects.filter(switch=self.switch, label=self.PORT_LABEL).exists()
+        )
 
 
 class SwitchportReportAdminTest(RalphAdminTestCase):

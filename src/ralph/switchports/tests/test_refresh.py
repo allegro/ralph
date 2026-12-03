@@ -1,5 +1,6 @@
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
+import requests
 from django.test import TestCase
 
 from ralph.data_center.tests.factories import DataCenterAssetFactory, RackFactory
@@ -9,6 +10,7 @@ from ralph.switchports.models import (
     RackSwitchConfiguration,
     ValidationStatus,
 )
+from ralph.switchports.netmaker.backend import NetmakerSwitchportBackend, SwitchNotFoundError
 from ralph.switchports.sync.refresh import refresh_validation_for_rack
 from ralph.switchports.tests.helpers import make_interface, make_switch_dto
 
@@ -83,16 +85,38 @@ class RefreshValidationTestCase(TestCase):
 
     @patch(BACKEND)
     def test_refresh_switch_not_found(self, MockBackend):
-        MockBackend.return_value.get_switchports.side_effect = Exception("Not found")
+        MockBackend.return_value.get_switchports.side_effect = SwitchNotFoundError("Not found")
 
         summary = refresh_validation_for_rack(self.rack_config)
 
         self.assertEqual(summary["switch_not_found"], 1)
+        self.assertEqual(summary["errors"], 0)
         result = BackendValidationResult.objects.get(
             switch=self.switch,
             port_label="__switch__",
         )
         self.assertEqual(result.status, ValidationStatus.SWITCH_NOT_FOUND)
+
+    @patch(BACKEND)
+    def test_refresh_transient_error_preserves_existing_results(self, MockBackend):
+        existing = BackendValidationResult.objects.create(
+            switch=self.switch,
+            port_label="0/0/10",
+            status=ValidationStatus.ASSET_FOUND,
+            remote_hostname="srv1.dc.example.com",
+        )
+        MockBackend.return_value.get_switchports.side_effect = requests.Timeout("timed out")
+
+        summary = refresh_validation_for_rack(self.rack_config)
+
+        self.assertEqual(summary["errors"], 1)
+        self.assertEqual(summary["switch_not_found"], 0)
+        self.assertTrue(BackendValidationResult.objects.filter(pk=existing.pk).exists())
+        self.assertFalse(
+            BackendValidationResult.objects.filter(
+                switch=self.switch, port_label="__switch__"
+            ).exists()
+        )
 
     @patch(BACKEND)
     def test_refresh_replaces_old_results(self, MockBackend):
@@ -114,3 +138,35 @@ class RefreshValidationTestCase(TestCase):
         self.assertFalse(BackendValidationResult.objects.filter(port_label="0/0/99").exists())
         # New result should exist
         self.assertTrue(BackendValidationResult.objects.filter(port_label="0/0/10").exists())
+
+
+class NetmakerBackendGetSwitchportsTestCase(TestCase):
+    def _mock_response(self, status_code: int, payload: dict | None = None):
+        response = MagicMock(spec=requests.Response)
+        response.status_code = status_code
+        if status_code >= 400:
+            response.raise_for_status.side_effect = requests.HTTPError(response=response)
+        if payload is not None:
+            response.json.return_value = payload
+        return response
+
+    @patch("ralph.switchports.netmaker.backend.requests.get")
+    def test_http_404_raises_switch_not_found(self, mock_get):
+        mock_get.return_value = self._mock_response(404)
+        with self.settings(NETMAKER_HOST="https://nm.local", NETMAKER_TOKEN="tok"):
+            with self.assertRaises(SwitchNotFoundError):
+                NetmakerSwitchportBackend().get_switchports("missing.sw")
+
+    @patch("ralph.switchports.netmaker.backend.requests.get")
+    def test_payload_status_404_raises_switch_not_found(self, mock_get):
+        mock_get.return_value = self._mock_response(200, {"success": False, "status": 404})
+        with self.settings(NETMAKER_HOST="https://nm.local", NETMAKER_TOKEN="tok"):
+            with self.assertRaises(SwitchNotFoundError):
+                NetmakerSwitchportBackend().get_switchports("missing.sw")
+
+    @patch("ralph.switchports.netmaker.backend.requests.get")
+    def test_http_500_raises_http_error_not_switch_not_found(self, mock_get):
+        mock_get.return_value = self._mock_response(500)
+        with self.settings(NETMAKER_HOST="https://nm.local", NETMAKER_TOKEN="tok"):
+            with self.assertRaises(requests.HTTPError):
+                NetmakerSwitchportBackend().get_switchports("flaky.sw")

@@ -11,6 +11,7 @@ from ralph.switchports.netmaker.asset_matching import (
 )
 from ralph.switchports.netmaker.backend import (
     NetmakerSwitchportBackend,
+    SwitchNotFoundError,
     SwitchportSyncBackend,
 )
 from ralph.switchports.netmaker.dto import (
@@ -32,6 +33,7 @@ __all__ = [
     "RefreshStatus",
     "RemoteAsset",
     "SwitchDTO",
+    "SwitchNotFoundError",
     "SwitchportSyncBackend",
     "Vlan",
     "cross_validate",

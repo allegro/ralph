@@ -19,6 +19,10 @@ class JobId(str):
     pass
 
 
+class SwitchNotFoundError(Exception):
+    """Raised when the backend reports that a switch does not exist (HTTP 404)."""
+
+
 class OauthTokenAuthMixin:
     def _auth(self) -> dict:
         return {"Authorization": f"Bearer {self._get_token()}"}
@@ -74,14 +78,18 @@ class NetmakerSwitchportBackendBase(SwitchportSyncBackend):
 
     def get_switchports(self, switch_hostname: str) -> SwitchDTO:
         response = requests.get(self._switchports_url(switch_hostname), headers=self._auth())
+        if response.status_code == 404:
+            raise SwitchNotFoundError(f"Switch {switch_hostname} not found in netmaker")
         response.raise_for_status()
-        response: dict[str, Any] = response.json()
-        if not response.get("success"):
+        payload: dict[str, Any] = response.json()
+        if not payload.get("success"):
+            if payload.get("status") == 404:
+                raise SwitchNotFoundError(f"Switch {switch_hostname} not found in netmaker")
             raise requests.exceptions.HTTPError(
-                f"Response with status {response.get('status')}", response=response
+                f"Response with status {payload.get('status')}", response=response
             )
 
-        return SwitchDTO(**response["result"])
+        return SwitchDTO(**payload["result"])
 
     def refresh_switch(self, switch_hostname: str) -> dict:
         """Trigger a backend (netmaker) refresh of a single switch.

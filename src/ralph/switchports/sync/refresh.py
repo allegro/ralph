@@ -20,6 +20,7 @@ from ralph.switchports.netmaker import SwitchDTO
 from ralph.switchports.netmaker.asset_matching import cross_validate, extract_asset
 from ralph.switchports.netmaker.backend import (
     NetmakerSwitchportBackend,
+    SwitchNotFoundError,
     SwitchportSyncBackend,
 )
 from ralph.switchports.netmaker.lldp import RemoteAsset
@@ -48,6 +49,7 @@ def refresh_validation_for_rack(
     summary = {
         "refreshed_switches": 0,
         "switch_not_found": 0,
+        "errors": 0,
         "ports_processed": 0,
         "skipped_switches": 0,
     }
@@ -66,7 +68,11 @@ def refresh_validation_for_rack(
                     switch.hostname,
                     exc_info=True,
                 )
-        rebuild_validation_for_switch(backend, switch, summary)
+        try:
+            rebuild_validation_for_switch(backend, switch, summary)
+        except Exception:
+            logger.exception("Failed to fetch switchports from backend for %s", switch.hostname)
+            summary["errors"] += 1
 
     return summary
 
@@ -82,15 +88,15 @@ def rebuild_validation_for_switch(
     source of truth for which switch ports exist, so missing ports are created
     and vanished ones are deleted (unless they still take part in a connection,
     in which case they are kept — see ``sync.port_sync``).
+
+    Transient backend errors are left to propagate so existing validation
+    results (and downstream diff entries / acknowledgements) remain untouched.
+    Only ``SwitchNotFoundError`` replaces them with the SWITCH_NOT_FOUND sentinel.
     """
     try:
         switch_dto = backend.get_switchports(switch.hostname)
-    except Exception:
-        logger.warning(
-            "Failed to fetch switchports from backend for %s",
-            switch.hostname,
-            exc_info=True,
-        )
+    except SwitchNotFoundError:
+        logger.warning("Switch %s not found in backend", switch.hostname)
         # Mark this switch as not found in the backend.
         BackendValidationResult.objects.filter(
             switch=switch,

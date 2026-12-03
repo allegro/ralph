@@ -2,6 +2,7 @@ from unittest.mock import patch
 
 from django.test import TestCase
 
+from ralph.accounts.tests.factories import UserFactory
 from ralph.data_center.tests.factories import DataCenterAssetFactory, RackFactory
 from ralph.switchports.models import (
     BackendValidationResult,
@@ -11,8 +12,13 @@ from ralph.switchports.models import (
     RefreshJobStatus,
     SwitchportRefreshJob,
 )
-from ralph.switchports.models.validation import SwitchportDiffStatus
+from ralph.switchports.models.validation import DiffStamp, SwitchportDiffStatus
 from ralph.switchports.sync.tasks import fetch_all_ports_and_make_report, run_rack_refresh
+from ralph.switchports.tests.factories import (
+    BackendValidationResultFactory,
+    DiffEntryFactory,
+    DiffStampFactory,
+)
 from ralph.switchports.tests.helpers import make_interface, make_switch_dto
 
 
@@ -126,6 +132,49 @@ class FetchAllPortsAndMakeReportTestCase(TestCase):
                 label="0/0/1",
                 status=SwitchportDiffStatus.NETMAKER_EMPTY,
             ).exists()
+        )
+
+    @patch("ralph.switchports.sync.tasks.django_rq.get_connection")
+    @patch("ralph.switchports.sync.tasks.NetmakerSwitchportBackend")
+    def test_transient_switch_error_preserves_validation_results_and_acks(
+        self, MockBackend, mock_conn
+    ):
+        flaky_switch = DataCenterAssetFactory(hostname="flaky.sw.local")
+        RackSwitchConfiguration.objects.create(
+            rack_configuration=self.rack_config, switch=flaky_switch, label="eth2"
+        )
+        old_vr = BackendValidationResultFactory(switch=flaky_switch, port_label="0/0/2")
+        acked_entry = DiffEntryFactory(
+            switch=flaky_switch,
+            label="0/0/2",
+            status=SwitchportDiffStatus.RALPH_EMPTY.value,
+        )
+        stamp = DiffStampFactory(entry=acked_entry, actor=UserFactory())
+
+        mock_conn.return_value = _FakeRedis()
+        backend = MockBackend.return_value
+        backend.get_switches.return_value = ["report.sw.local", "flaky.sw.local"]
+
+        def get_switchports(hostname):
+            if hostname == "flaky.sw.local":
+                raise TimeoutError("netmaker timeout")
+            return make_switch_dto(1, [make_interface("0/0/1")], hostname=hostname)
+
+        backend.get_switchports.side_effect = get_switchports
+
+        with self.settings(SWITCHPORT_REFRESH_MAX_PARALLEL=1):
+            summary = fetch_all_ports_and_make_report()
+
+        self.assertEqual(summary["status"], "error")
+        self.assertEqual(summary["refreshed_switches"], 1)
+        self.assertEqual(len(summary["errors"]), 1)
+        # flaky switch keeps its validation results, diff entries and acks
+        self.assertTrue(BackendValidationResult.objects.filter(pk=old_vr.pk).exists())
+        self.assertTrue(DiffEntry.objects.filter(pk=acked_entry.pk).exists())
+        self.assertTrue(DiffStamp.objects.filter(pk=stamp.pk).exists())
+        # healthy switch was refreshed and compared normally
+        self.assertTrue(
+            DiffEntry.objects.filter(switch=self.switch, label="0/0/1").exists()
         )
 
     @patch("ralph.switchports.sync.tasks.django_rq.get_connection")
