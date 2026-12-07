@@ -3,7 +3,6 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from functools import partial
 
-from django.db.models import Q
 
 from ralph.switchports.constants import SWITCH_SENTINEL_LABEL
 from ralph.switchports.models import (
@@ -124,22 +123,26 @@ def compare_all(skip_switch_ids: Iterable[int] = ()):
 
 
 def delete_all_unmatched(entries: list[DiffEntry], skip_switch_ids: Iterable[int] = ()):
-    existing_entries_query = Q()
-    for obj in entries:
-        existing_entries_query |= Q(switch=obj.switch, label=obj.label)
-    qs = DiffEntry.objects.exclude(existing_entries_query)
-    skip_ids = set(skip_switch_ids)
-    if skip_ids:
-        qs = qs.exclude(switch_id__in=skip_ids)
-    deleted = qs.delete()
-    logging.warning("Deleted %s not matched entries", deleted)
+    target_switch_label_pairs: set[tuple[int, str]] = {(e.switch_id, e.label) for e in entries}
+    db_entries: dict[tuple[int, str], int] = {
+        (switch_id, label): pk
+        for switch_id, label, pk in DiffEntry.objects.exclude(
+            switch_id__in=skip_switch_ids
+        ).values_list("switch_id", "label", "pk")
+    }
+    to_delete = [db_entries[k] for k in db_entries.keys() - target_switch_label_pairs]
+    DiffEntry.objects.filter(pk__in=to_delete).delete()
+    # logging.warning("Deleted %s not matched entries", deleted)
 
 
-def overwrite_if_necessary(entry: DiffEntry, existing_entry: DiffEntry | None) -> None:
+def overwrite_if_necessary(
+    entry: DiffEntry, existing_entry: DiffEntry | None
+) -> tuple[DiffEntry | None, DiffEntry | None]:
     if _should_create_new(entry, existing_entry):
         if existing_entry is not None:
-            existing_entry.delete()
-        entry.save()
+            return existing_entry, entry
+        return None, entry
+    return None, None
 
 
 def _should_create_new(entry: DiffEntry, existing_entry: DiffEntry | None) -> bool:
@@ -153,8 +156,8 @@ def _should_create_new(entry: DiffEntry, existing_entry: DiffEntry | None) -> bo
         SwitchportDiffStatus.ASSET_MISMATCH.value,
         SwitchportDiffStatus.SAME_ASSET.value,
     } and (
-        entry.netmaker_asset != existing_entry.netmaker_asset
-        or entry.ralph_asset != existing_entry.ralph_asset
+        entry.netmaker_asset_id != existing_entry.netmaker_asset_id
+        or entry.ralph_asset_id != existing_entry.ralph_asset_id
     )
 
 
