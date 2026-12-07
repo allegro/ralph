@@ -3,6 +3,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from functools import partial
 
+from django.db import transaction
 
 from ralph.switchports.constants import SWITCH_SENTINEL_LABEL
 from ralph.switchports.models import (
@@ -115,11 +116,25 @@ def compare_all(skip_switch_ids: Iterable[int] = ()):
     entries: list[DiffEntry] = [compare(vr, snapshot) for vr in results]
     delete_all_unmatched(entries, skip_switch_ids=skip_ids)
 
+    existing_entries: dict[tuple[int, str], DiffEntry] = {
+        (e.switch_id, e.label): e
+        for e in DiffEntry.objects.exclude(switch_id__in=skip_ids).only(
+            "id", "switch_id", "label", "status", "ralph_asset_id", "netmaker_asset_id"
+        )
+    }
+    to_delete: list[int] = []
+    to_create: list[DiffEntry] = []
     for entry in entries:
-        existing_entry: DiffEntry | None = DiffEntry.objects.filter(
-            switch=entry.switch, label=entry.label
-        ).first()
-        overwrite_if_necessary(entry, existing_entry)
+        existing_entry = existing_entries.get((entry.switch_id, entry.label))
+        old, new = to_delete_or_create(entry, existing_entry)
+        if old is not None:
+            to_delete.append(old.pk)
+        if new is not None:
+            to_create.append(new)
+
+    with transaction.atomic():
+        DiffEntry.objects.filter(pk__in=to_delete).delete()
+        DiffEntry.objects.bulk_create(to_create)
 
 
 def delete_all_unmatched(entries: list[DiffEntry], skip_switch_ids: Iterable[int] = ()):
@@ -131,11 +146,11 @@ def delete_all_unmatched(entries: list[DiffEntry], skip_switch_ids: Iterable[int
         ).values_list("switch_id", "label", "pk")
     }
     to_delete = [db_entries[k] for k in db_entries.keys() - target_switch_label_pairs]
-    DiffEntry.objects.filter(pk__in=to_delete).delete()
-    # logging.warning("Deleted %s not matched entries", deleted)
+    deleted = DiffEntry.objects.filter(pk__in=to_delete).delete()
+    logging.warning("Deleted %s not matched entries", deleted)
 
 
-def overwrite_if_necessary(
+def to_delete_or_create(
     entry: DiffEntry, existing_entry: DiffEntry | None
 ) -> tuple[DiffEntry | None, DiffEntry | None]:
     if _should_create_new(entry, existing_entry):
