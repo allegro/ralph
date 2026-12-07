@@ -1,13 +1,5 @@
 # Ralph
 
-## Update - 2025/02
-
-As Allegro, we continue to publish Ralph's source code and will maintain its development under a "Sources only" model, without guarantees. We believe this approach will be beneficial, allowing everyone to use and build upon the software. Our current goal is to modernize the software and ensure its long-term maintainability, and we're investing into it in 2025.
-
-However, we are not operating under a contribution-based model. While we welcome discussions, we do not guarantee responses to issues or support for pull requests. If you require commercial support, please visit http://ralph.discourse.group.
-
-We sincerely appreciate all past contributions that have shaped Ralph into the powerful tool it is today, and encourage the community to continue using it.
-
 
 ## Overview
 
@@ -22,16 +14,18 @@ Features:
 
 It is an Open Source project provided on Apache v2.0 License.
 
-[![Gitter](https://img.shields.io/gitter/room/gitterHQ/gitter.svg)](https://gitter.im/allegro/ralph?utm_source=badge&utm_medium=badge&utm_campaign=pr-badge&utm_content=badge)
 [![Build Status](https://github.com/allegro/ralph/actions/workflows/main.yml/badge.svg)](https://github.com/allegro/ralph/actions/workflows/main.yml)
 [![Coverage Status](https://coveralls.io/repos/allegro/ralph/badge.svg?branch=ng&service=github)](https://coveralls.io/github/allegro/ralph?branch=ng)
 
-## Live demo:
+## Contributions & Maintenance
 
-http://ralph-demo.allegro.tech/
+Ralph has been actively developed and maintained for over 12 years. However, Allegro publishes Ralph's source code and continues its development under a **"source-only" maintenance model**, without guarantees of external support.
 
-* login: ralph
-* password: ralph
+We do not operate under an open contribution model, following an approach similar to [SQLite's contribution policy](https://sqlite.org/copyright.html).
+
+While we welcome community discussions and feedback, we do not guarantee responses to issues, reviews of pull requests, or the acceptance of external contributions.
+
+If you require commercial support, please contact the [maintainers](https://github.com/allegro/ralph/graphs/contributors?from=2024-11-29T23%3A00%3A00.000Z) directly to discuss available options.
 
 ## Screenshots
 
