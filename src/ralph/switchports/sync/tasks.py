@@ -193,8 +193,9 @@ def fetch_all_ports_and_make_report():
     """
     conn = django_rq.get_connection(REFRESH_QUEUE_NAME)
     lock = conn.lock(REPORT_LOCK_NAME, timeout=settings.SWITCHPORT_REPORT_LOCK_TIMEOUT)
+    log_extra = {"action_type": "fetch_all_ports_and_make_report"}
     if not lock.acquire(blocking=False):
-        logger.warning("Switchport report is already being generated, skipping")
+        logger.warning("Switchport report is already being generated, skipping", extra=log_extra)
         return {"status": "locked"}
 
     try:
@@ -210,10 +211,13 @@ def fetch_all_ports_and_make_report():
             "Switchport report done: %s switches refreshed, %s errors",
             summary["refreshed_switches"],
             len(summary["errors"]),
+            extra=log_extra,
         )
         return summary
     finally:
         try:
             lock.release()
         except Exception:
-            logger.warning("Failed to release switchport report lock", exc_info=True)
+            logger.warning(
+                "Failed to release switchport report lock", exc_info=True, extra=log_extra
+            )
