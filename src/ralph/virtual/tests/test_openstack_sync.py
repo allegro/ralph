@@ -11,7 +11,11 @@ from django.test.utils import override_settings
 from ralph.assets.models.components import ComponentModel
 from ralph.assets.tests.factories import DataCenterAssetModelFactory
 from ralph.data_center.models.physical import DataCenterAsset
-from ralph.lib.openstack.client import RalphOpenStackInfrastructureClient
+from ralph.lib.openstack.client import (
+    EmptyListError,
+    RalphOpenstackClient,
+    RalphOpenStackInfrastructureClient,
+)
 from ralph.networks.models.networks import IPAddress
 from ralph.tests import RalphTestCase
 from ralph.virtual.management.commands.openstack_sync import RalphClient
@@ -360,6 +364,25 @@ class TestOpenstackSync(RalphTestCase):
             os.site["tenant_name"] for os in new_openstack_client._get_instances_from_settings()
         ]
         self.assertCountEqual(tenants, ["admin3"])
+
+    def test_empty_list_error_message(self):
+        client = RalphOpenstackClient.__new__(RalphOpenstackClient)
+        client.site = {"tag": "my_os", "auth_url": "http://10.20.30.40:1111/v2.0/"}
+        client.nova_client = mock.Mock()
+        client.nova_client.flavors.list.return_value = []
+        client.nova_client.servers.list.return_value = []
+        with self.assertRaises(EmptyListError) as cm:
+            client.get_flavors_list()
+        self.assertEqual(
+            str(cm.exception),
+            "Got an empty list of flavors from http://10.20.30.40:1111/v2.0/",
+        )
+        with self.assertRaises(EmptyListError) as cm:
+            client.get_servers_list()
+        self.assertEqual(
+            str(cm.exception),
+            "Got an empty list of instances from http://10.20.30.40:1111/v2.0/",
+        )
 
     def test_match_cloud_hosts_all_matched(self):
         asset_model = DataCenterAssetModelFactory()
