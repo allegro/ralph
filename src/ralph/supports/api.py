@@ -195,7 +195,6 @@ class SupportViewSet(RalphAPIViewSet):
         PermissionsForObjectFilter,
         filters.OrderingFilter,
     )
-    ordering = ["id"]
     filterset_class = BaseObjectsFilter
     select_related = [
         "content_type",
