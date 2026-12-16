@@ -2,7 +2,7 @@
 import django_filters
 from django.contrib.contenttypes.models import ContentType
 from django.db.models import Prefetch
-from rest_framework import serializers
+from rest_framework import filters, serializers
 
 from django.urls import reverse
 
@@ -182,7 +182,7 @@ class BaseObjectsFilter(django_filters.FilterSet):
             return queryset
         try:
             ids = [int(x) for x in value.split(",")]
-            return queryset.filter(base_objects__in=ids)
+            return queryset.filter(base_objects__in=ids).distinct()
         except ValueError:
             return queryset.none()
 
@@ -193,6 +193,7 @@ class SupportViewSet(RalphAPIViewSet):
     filter_backends = (
         django_filters.rest_framework.DjangoFilterBackend,
         PermissionsForObjectFilter,
+        filters.OrderingFilter,
     )
     filterset_class = BaseObjectsFilter
     select_related = [
