@@ -14,8 +14,8 @@ from django.shortcuts import get_object_or_404
 from django.urls import reverse
 from django.utils.datastructures import MultiValueDict
 from django.utils.decorators import classonlymethod
+from django.utils.html import format_html, format_html_join
 from django.utils.http import urlencode
-from django.utils.safestring import mark_safe
 from django.utils.translation import gettext_lazy as _
 from django.views.generic import View
 
@@ -216,17 +216,21 @@ class TransitionViewMixin(NonAtomicView, object):
         is_valid, error = self._objects_are_valid()
         if not is_valid:
             messages.info(self.request, _("Some assets are not valid"))
-            additional_error_message = "<ul>"
-            for obj, msgs in error.errors.items():
-                additional_error_message += "<li>"
-                additional_error_message += '<a href="{}">{}</a> - {}'.format(
-                    obj.get_absolute_url(), obj, ",".join(map(str, msgs))
-                )
-                additional_error_message += "</li>"
-            additional_error_message += "</ul>"
+            items = format_html_join(
+                "",
+                '<li><a href="{}">{}</a> - {}</li>',
+                (
+                    (
+                        obj.get_absolute_url(),
+                        obj,
+                        format_html_join(",", "{}", ((msg,) for msg in msgs)),
+                    )
+                    for obj, msgs in error.errors.items()
+                ),
+            )
             messages.error(
                 self.request,
-                mark_safe("{}<br>{}".format(error.message, additional_error_message)),
+                format_html("{}<br><ul>{}</ul>", error.message, items),
             )
             return HttpResponseRedirect("..")
         return None
